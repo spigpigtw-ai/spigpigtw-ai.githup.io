@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>個人生活預算管家</title>
+    <style>
+        :root { --primary: #2c3e50; --secondary: #27ae60; --danger: #e74c3c; --bg: #f5f6fa; }
+        body { font-family: "Microsoft JhengHei", sans-serif; background-color: var(--bg); display: flex; justify-content: center; padding: 40px 20px; }
+        .card { background: white; width: 100%; max-width: 700px; padding: 30px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        .hidden { display: none; }
+        
+        h2 { color: var(--primary); border-left: 5px solid var(--secondary); padding-left: 15px; margin-bottom: 25px; }
+        .input-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-weight: bold; color: #555; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        
+        .btn { cursor: pointer; border: none; border-radius: 8px; padding: 12px 20px; font-size: 16px; transition: 0.3s; width: 100%; font-weight: bold; }
+        .btn-primary { background: var(--secondary); color: white; }
+        .btn-primary:hover { background: #219150; }
+        .btn-finish { background: var(--primary); color: white; margin-top: 20px; }
+        .btn-danger { background: var(--danger); color: white; padding: 5px 10px; width: auto; font-size: 14px; }
+        .btn-reset { background: #95a5a6; color: white; margin-top: 20px; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; color: #666; }
+
+        .summary-box { background: #f1f2f6; padding: 20px; border-radius: 10px; margin-top: 20px; }
+        .summary-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 18px; }
+        .highlight { color: var(--secondary); font-weight: bold; }
+        .over-budget { color: var(--danger); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="step1">
+        <h2>💰 設定預算起點</h2>
+        <div class="input-group">
+            <label>請輸入您的年薪總額 (元)：</label>
+            <input type="number" id="annualIncome" placeholder="例如：1000000">
+        </div>
+        <button class="btn btn-primary" onclick="goToStep2()">開始規劃支出</button>
+    </div>
+
+    <div id="step2" class="hidden">
+        <h2>📝 規劃您的支出</h2>
+        <div class="input-group" style="background: #f9f9f9; padding: 15px; border-radius: 10px;">
+            <label>1. [品項] 名稱：</label>
+            <input type="text" id="itemName" placeholder="例如：房租、保險">
+            
+            <label style="margin-top:10px;">2. [頻率] 多久繳一次：</label>
+            <select id="frequency">
+                <option value="12">每個月一次</option>
+                <option value="6">每兩個月一次</option>
+                <option value="1">每一年一次</option>
+            </select>
+            
+            <label style="margin-top:10px;">3. [金額] 每次多少錢 (元)：</label>
+            <input type="number" id="itemAmount" placeholder="例如：15000">
+            
+            <button class="btn btn-primary" style="margin-top:10px;" onclick="addExpense()">➕ 加入清單</button>
+        </div>
+
+        <table id="expenseTable">
+            <thead>
+                <tr>
+                    <th>品項</th>
+                    <th>年度小計</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+        <button class="btn btn-finish" onclick="goToStep3()">🏁 完成並查看結算</button>
+    </div>
+
+    <div id="step3" class="hidden">
+        <h2>📊 結算報告書</h2>
+        <div id="reportContent">
+            </div>
+        <div class="summary-box" id="finalSummary"></div>
+        <button class="btn btn-reset" onclick="resetApp()">🔄 重新開始計算</button>
+    </div>
+</div>
+
+<script>
+    let income = 0;
+    let expenses = [];
+
+    // 切換到第二步
+    function goToStep2() {
+        const val = document.getElementById('annualIncome').value;
+        if (!val || val <= 0) {
+            alert("請輸入有效的年薪數字");
+            return;
+        }
+        income = parseFloat(val);
+        document.getElementById('step1').classList.add('hidden');
+        document.getElementById('step2').classList.remove('hidden');
+    }
+
+    // 新增項目
+    function addExpense() {
+        const name = document.getElementById('itemName').value;
+        const freq = document.getElementById('frequency').value;
+        const amount = parseFloat(document.getElementById('itemAmount').value);
+        const freqText = document.getElementById('frequency').options[document.getElementById('frequency').selectedIndex].text;
+
+        if (!name || isNaN(amount)) {
+            alert("請填寫完整的項目與金額");
+            return;
+        }
+
+        const annualCost = amount * parseFloat(freq);
+        expenses.push({ id: Date.now(), name, freqText, amount, annualCost });
+        
+        document.getElementById('itemName').value = '';
+        document.getElementById('itemAmount').value = '';
+        renderTable();
+    }
+
+    // 刪除項目
+    function deleteExpense(id) {
+        expenses = expenses.filter(e => e.id !== id);
+        renderTable();
+    }
+
+    // 渲染表格
+    function renderTable() {
+        const tbody = document.querySelector('#expenseTable tbody');
+        tbody.innerHTML = '';
+        expenses.forEach(e => {
+            const row = `<tr>
+                <td>${e.name} (${e.freqText})</td>
+                <td>${e.annualCost.toLocaleString()} 元</td>
+                <td><button class="btn btn-danger" onclick="deleteExpense(${e.id})">刪除</button></td>
+            </tr>`;
+            tbody.innerHTML += row;
+        });
+    }
+
+    // 前往結算頁
+    function goToStep3() {
+        document.getElementById('step2').classList.add('hidden');
+        document.getElementById('step3').classList.remove('hidden');
+        
+        const report = document.getElementById('reportContent');
+        const summary = document.getElementById('finalSummary');
+        
+        let totalExpense = 0;
+        let html = "<table><tr><th>支出項目</th><th>繳費頻率</th><th>年度總花費</th></tr>";
+        
+        expenses.forEach(e => {
+            totalExpense += e.annualCost;
+            html += `<tr><td>${e.name}</td><td>${e.freqText}</td><td>${e.annualCost.toLocaleString()} 元</td></tr>`;
+        });
+        html += "</table>";
+        report.innerHTML = html;
+
+        const remaining = income - totalExpense;
+        const monthly = remaining / 12;
+
+        summary.innerHTML = `
+            <div class="summary-row"><span>年度預算總額：</span><span>${income.toLocaleString()} 元</span></div>
+            <div class="summary-row"><span>年度支出總計：</span><span>${totalExpense.toLocaleString()} 元</span></div>
+            <hr>
+            <div class="summary-row"><span>年度剩餘：</span><span class="${remaining >= 0 ? 'highlight' : 'over-budget'}">${remaining.toLocaleString()} 元</span></div>
+            <div class="summary-row" style="font-size:20px; margin-top:10px;">
+                <span>平均每月可用：</span>
+                <span class="${remaining >= 0 ? 'highlight' : 'over-budget'}">${remaining >= 0 ? Math.floor(monthly).toLocaleString() : '預算超支'} 元</span>
+            </div>
+        `;
+    }
+
+    // 重新開始
+    function resetApp() {
+        if (confirm("確定要清空資料並重新開始嗎？")) {
+            income = 0;
+            expenses = [];
+            document.getElementById('annualIncome').value = '';
+            document.getElementById('step3').classList.add('hidden');
+            document.getElementById('step1').classList.remove('hidden');
+            renderTable();
+        }
+    }
+</script>
+
+</body>
+</html>
